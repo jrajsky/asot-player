@@ -111,7 +111,7 @@ The player will create a new private Gist and auto-fill the Gist ID field. **Cop
 1. Open the player on the second device
 2. Click the **↻ sync icon**
 3. Paste the **same token**
-4. Paste the **Gist ID** from Step 2
+4. Leave the Gist ID field empty — the player finds your existing progress Gist automatically (or paste the **Gist ID** from Step 2)
 5. Click **Sync now**
 
 Done — both devices now share the same progress.
@@ -119,8 +119,17 @@ Done — both devices now share the same progress.
 ### Day-to-day behaviour (nothing to do)
 
 - **Opening the player** → automatically pulls from the Gist
-- **Pausing or closing the tab** → automatically pushes to the Gist
+- **Pausing, switching away or closing the tab** → automatically syncs with the Gist
+- Every sync first downloads the Gist and merges it with local progress; only then is the merged result uploaded. If the download fails, nothing is uploaded — a device with empty or outdated storage can never overwrite your progress.
 - The dot on the ↻ button tells you the status: pulsing amber = syncing, green = ok, red = error
+
+---
+
+## Backup to a file
+
+In the sync panel (↻), **Export to file** downloads your progress as a JSON file; **Import from file** merges such a file back in (it never removes existing progress). The raw `asot-progress.json` from the Gist can be imported too.
+
+The player also asks the browser for *persistent storage*, so the browser does not clear your progress on its own when disk space runs low. The panel shows whether it was granted.
 
 ---
 
@@ -160,5 +169,6 @@ No. Playback position is only saved after 20 seconds have elapsed. Skipping past
 - View state (scroll position, filter, search) stored under `asot_view_v1`
 - Gist sync config (token, Gist ID) stored under `asot_gist_v1`
 - Position is saved every 4 seconds during playback, on pause, and when the tab is closed
-- Sync pushes on pause and tab close only — not on every periodic save — to stay well within GitHub API rate limits
+- Sync runs on pause and when the page is hidden — not on every periodic save — to stay well within GitHub API rate limits; it uploads only when the Gist is missing something
 - Conflict resolution: per episode, the more advanced state always wins (`completed` > higher position > lower position)
+- Each sync is pull → merge → push; a failed pull aborts the sync without uploading
