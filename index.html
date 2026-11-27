@@ -1382,11 +1382,15 @@ function sameProgress(a, b) {
   return ka.every(k => JSON.stringify(a[k]) === JSON.stringify(b[k]));
 }
 
-// Find an existing progress Gist owned by the token's user (newest wins).
+// Find an existing progress Gist owned by the token's user.
+// If there are several, prefer the one with the most data (largest file),
+// then the most recently updated – an accidental empty duplicate never wins.
 async function findExistingGist() {
   const list = await gistFetch('GET', '/gists?per_page=100');
   const hits = list.filter(g => g.files && g.files[GIST_FILE]);
-  hits.sort((x, y) => (y.updated_at || '').localeCompare(x.updated_at || ''));
+  hits.sort((x, y) =>
+    ((y.files[GIST_FILE].size || 0) - (x.files[GIST_FILE].size || 0)) ||
+    (y.updated_at || '').localeCompare(x.updated_at || ''));
   return hits[0]?.id || null;
 }
 
