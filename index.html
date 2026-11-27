@@ -510,6 +510,7 @@
   .settings-btn:hover    { background: var(--border); }
   .settings-btn.primary  { background: var(--accent); border-color: var(--accent); color: #fff; }
   .settings-btn.primary:hover { background: var(--accent2); border-color: var(--accent2); }
+  .settings-divider { border-top: 1px solid var(--border); padding-top: 12px; }
 
   .sync-status-text {
     font-size: 0.78rem;
@@ -700,13 +701,23 @@
   <div class="settings-row">
     <span class="settings-label">GitHub token</span>
     <input class="settings-input" id="input-token" type="password" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" autocomplete="off" spellcheck="false">
-    <input class="settings-input" id="input-gist-id" type="text" placeholder="Gist ID (auto-filled on first sync)" autocomplete="off" spellcheck="false">
+    <input class="settings-input" id="input-gist-id" type="text" placeholder="Gist ID (found automatically)" autocomplete="off" spellcheck="false">
     <button class="settings-btn primary" id="btn-sync-now">Sync now</button>
     <button class="settings-btn" id="btn-clear-gist">Forget token</button>
   </div>
   <div class="settings-row">
     <span class="settings-label"></span>
     <span class="sync-status-text" id="sync-status-text">Enter a GitHub Personal Access Token with <strong>gist</strong> scope to sync progress across devices.</span>
+  </div>
+  <div class="settings-row settings-divider">
+    <span class="settings-label">Backup</span>
+    <button class="settings-btn" id="btn-export">Export to file</button>
+    <button class="settings-btn" id="btn-import">Import from file</button>
+    <input type="file" id="input-import" accept="application/json,.json" hidden>
+  </div>
+  <div class="settings-row">
+    <span class="settings-label"></span>
+    <span class="sync-status-text" id="backup-status-text"></span>
   </div>
 </div>
 
@@ -1364,65 +1375,110 @@ async function gistFetch(method, path, body) {
   return res.json();
 }
 
-async function syncToGist() {
+// Two progress maps hold exactly the same entries?
+function sameProgress(a, b) {
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  return ka.every(k => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+}
+
+// Find an existing progress Gist owned by the token's user (newest wins).
+async function findExistingGist() {
+  const list = await gistFetch('GET', '/gists?per_page=100');
+  const hits = list.filter(g => g.files && g.files[GIST_FILE]);
+  hits.sort((x, y) => (y.updated_at || '').localeCompare(x.updated_at || ''));
+  return hits[0]?.id || null;
+}
+
+// Read the remote progress. Throws on ANY problem, so callers never push
+// on top of a Gist they could not read.
+async function pullRemote(gistId) {
+  const data = await gistFetch('GET', `/gists/${gistId}`);
+  const file = data.files?.[GIST_FILE];
+  if (!file) throw new Error(`File "${GIST_FILE}" not found in Gist.`);
+  let content = file.content;
+  if (file.truncated && file.raw_url) {
+    const res = await fetch(file.raw_url);
+    if (!res.ok) throw new Error(`HTTP ${res.status} reading Gist file`);
+    content = await res.text();
+  }
+  const remote = JSON.parse(content);
+  if (!remote || typeof remote !== 'object' || Array.isArray(remote)) {
+    throw new Error('Gist content is not a progress object.');
+  }
+  return remote;
+}
+
+// Safe sync: always pull + merge before pushing; never push if the pull failed.
+// Merge only ever adds or advances entries, so a push can't lose data that
+// was in the Gist.
+let syncInFlight = null;
+
+function fullSync() {
+  if (syncInFlight) return syncInFlight;           // coalesce overlapping calls
+  syncInFlight = doFullSync().finally(() => { syncInFlight = null; });
+  return syncInFlight;
+}
+
+async function doFullSync() {
   const cfg = loadGistConfig();
   if (!cfg.token) return;
+  saveCurrentPosition();                           // make local state current
   setSyncStatus('syncing');
   try {
-    const content = JSON.stringify(progress, null, 2);
+    // 1. Locate the Gist (reuse an existing one rather than creating a duplicate)
     if (!cfg.gistId) {
+      const found = await findExistingGist();
+      if (found) {
+        cfg.gistId = found;
+        inputGistId.value = found;
+        saveGistConfig(cfg);
+      }
+    }
+
+    // 2. No Gist anywhere yet → create one, but only if there is something to store
+    if (!cfg.gistId) {
+      if (Object.keys(progress).length === 0) {
+        setSyncStatus('ok', 'Connected. Nothing to upload yet – a Gist will be created after you play something.');
+        return;
+      }
       const data = await gistFetch('POST', '/gists', {
         description: 'ASOT Player – progress sync',
         public: false,
-        files: { [GIST_FILE]: { content } },
+        files: { [GIST_FILE]: { content: JSON.stringify(progress, null, 2) } },
       });
       cfg.gistId = data.id;
       inputGistId.value = data.id;
-    } else {
+      cfg.lastSync = new Date().toISOString();
+      saveGistConfig(cfg);
+      setSyncStatus('ok');
+      return;
+    }
+
+    // 3. Pull + merge (throws → we never reach the push)
+    const remote = await pullRemote(cfg.gistId);
+    const merged = mergeProgress(progress, remote);
+    if (!sameProgress(merged, progress)) {
+      progress = merged;
+      saveProgress(progress);
+      renderAll();
+      updateStats();
+    }
+
+    // 4. Push only if the Gist is missing something we have
+    if (!sameProgress(merged, remote)) {
       await gistFetch('PATCH', `/gists/${cfg.gistId}`, {
-        files: { [GIST_FILE]: { content } },
+        files: { [GIST_FILE]: { content: JSON.stringify(merged, null, 2) } },
       });
     }
+
     cfg.lastSync = new Date().toISOString();
     saveGistConfig(cfg);
     setSyncStatus('ok');
   } catch (err) {
-    setSyncStatus('error', `Sync failed: ${err.message}`);
-    console.error('Gist push error:', err);
+    setSyncStatus('error', `Sync failed (nothing was uploaded): ${err.message}`);
+    console.error('Gist sync error:', err);
   }
-}
-
-async function syncFromGist() {
-  const cfg = loadGistConfig();
-  if (!cfg.token || !cfg.gistId) return;
-  setSyncStatus('syncing');
-  try {
-    const data    = await gistFetch('GET', `/gists/${cfg.gistId}`);
-    const content = data.files[GIST_FILE]?.content;
-    if (!content) throw new Error(`File "${GIST_FILE}" not found in Gist.`);
-    const remote  = JSON.parse(content);
-    progress = mergeProgress(progress, remote);
-    saveProgress(progress);
-    renderAll();
-    updateStats();
-    cfg.lastSync = new Date().toISOString();
-    saveGistConfig(cfg);
-    setSyncStatus('ok');
-  } catch (err) {
-    setSyncStatus('error', `Sync failed: ${err.message}`);
-    console.error('Gist pull error:', err);
-  }
-}
-
-async function fullSync() {
-  const cfg = loadGistConfig();
-  if (!cfg.token) return;
-  // If we have a Gist ID, pull first (merge remote into local), then push merged result.
-  // If no Gist ID yet, just push (creates the Gist).
-  if (cfg.gistId) {
-    await syncFromGist();
-  }
-  await syncToGist();
 }
 
 function initGistUI() {
@@ -1468,17 +1524,111 @@ btnClearGist.addEventListener('click', () => {
   btnSyncToggle.classList.remove('active');
 });
 
-// Auto-push to Gist on pause and on tab close (not every 4 s timer tick)
-function gistPushIfConfigured() {
-  const cfg = loadGistConfig();
-  if (cfg.token) syncToGist().catch(() => {});
+// Auto-sync (pull → merge → push) on pause and when the page is hidden
+// (tab switch, app switch on phones, closing the tab).
+function gistSyncIfConfigured() {
+  if (loadGistConfig().token) fullSync().catch(() => {});
+}
+audio.addEventListener('pause', gistSyncIfConfigured);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') gistSyncIfConfigured();
+});
+
+// ── Persistent storage ────────────────────────────────────────────────────
+// Ask the browser not to evict our localStorage under storage pressure.
+// Called from user actions (Firefox may show a permission prompt).
+const backupStatusText = document.getElementById('backup-status-text');
+let persistRequested = false;
+
+async function updateStorageStatus() {
+  if (!navigator.storage?.persisted) {
+    backupStatusText.textContent = 'Tip: export a backup now and then.';
+    return;
+  }
+  const ok = await navigator.storage.persisted().catch(() => false);
+  backupStatusText.textContent = ok
+    ? 'Browser storage is persistent – the browser won’t clear it on its own.'
+    : 'Browser storage is not persistent – the browser may clear it. Keep Gist sync on or export a backup.';
+  backupStatusText.className = `sync-status-text ${ok ? 'ok' : ''}`;
 }
 
-audio.addEventListener('pause', gistPushIfConfigured);
-window.addEventListener('pagehide', gistPushIfConfigured);
+async function requestPersistentStorage() {
+  if (persistRequested || !navigator.storage?.persist) return;
+  persistRequested = true;
+  try {
+    if (!(await navigator.storage.persisted())) await navigator.storage.persist();
+  } catch {}
+  updateStorageStatus();
+}
+
+// ── Export / import ───────────────────────────────────────────────────────
+const btnExport   = document.getElementById('btn-export');
+const btnImport   = document.getElementById('btn-import');
+const inputImport = document.getElementById('input-import');
+
+function setBackupMessage(msg, state) {
+  backupStatusText.textContent = msg;
+  backupStatusText.className   = `sync-status-text ${state || ''}`;
+}
+
+btnExport.addEventListener('click', () => {
+  requestPersistentStorage();
+  saveCurrentPosition();
+  const payload = {
+    app: 'asot-player',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    progress,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = `asot-progress-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setBackupMessage(`Exported ${Object.keys(progress).length} episodes.`, 'ok');
+});
+
+btnImport.addEventListener('click', () => {
+  requestPersistentStorage();
+  inputImport.click();
+});
+
+inputImport.addEventListener('change', async () => {
+  const file = inputImport.files?.[0];
+  inputImport.value = '';
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    // Accept both our export format and a raw progress map (e.g. the Gist file)
+    const src = parsed && typeof parsed.progress === 'object' ? parsed.progress : parsed;
+    if (!src || typeof src !== 'object' || Array.isArray(src)) throw new Error('not a progress file');
+    const clean = {};
+    for (const [name, v] of Object.entries(src)) {
+      if (v && typeof v === 'object' && (typeof v.position === 'number' || v.completed)) clean[name] = v;
+    }
+    const n = Object.keys(clean).length;
+    if (n === 0) throw new Error('no episodes found in the file');
+    progress = mergeProgress(progress, clean);   // merge – never discards local data
+    saveProgress(progress);
+    renderAll();
+    updateStats();
+    setBackupMessage(`Imported ${n} episodes (merged with existing progress).`, 'ok');
+    gistSyncIfConfigured();
+  } catch (err) {
+    setBackupMessage(`Import failed: ${err.message}`, 'error');
+  }
+});
+
+// Ask for persistent storage on the first real interaction too
+document.addEventListener('click', requestPersistentStorage, { once: true, capture: true });
 
 // ── Start ──────────────────────────────────────────────────────────────────
 initGistUI();
+updateStorageStatus();
 init();
 </script>
 </body>
