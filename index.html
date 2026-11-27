@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1a1a24">
 <title>ASOT Player — A State of Trance 001-499</title>
 <style>
   :root {
@@ -27,10 +28,15 @@
     background: var(--bg);
     color: var(--text);
     height: 100vh;
+    height: 100dvh;
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
   }
+
+  button, .track-item, .qnav-btn, .stat[data-state] { touch-action: manipulation; }
 
   /* ── Header ── */
   header {
@@ -103,6 +109,7 @@
   #track-list {
     flex: 1;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 8px 0;
   }
 
@@ -121,7 +128,7 @@
     user-select: none;
   }
 
-  .track-item:hover { background: var(--surface); }
+  @media (hover: hover) { .track-item:hover { background: var(--surface); } }
 
   .track-item.playing {
     background: var(--surface2);
@@ -225,6 +232,19 @@
     align-items: center;
     gap: 12px;
   }
+  .transport, .volume {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .seek-row {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
 
   .ctrl-btn {
     background: none;
@@ -259,6 +279,7 @@
   /* Seek bar */
   .seek-wrap {
     flex: 1;
+    min-width: 0;
     display: flex;
     align-items: center;
     position: relative;
@@ -266,8 +287,18 @@
 
   #seek-bar {
     -webkit-appearance: none;
+    appearance: none;
     width: 100%;
+    height: 24px;            /* large touch target; visible track is 4px */
+    margin: 0;
+    background: transparent;
+    outline: none;
+    cursor: pointer;
+    touch-action: pan-y;
+  }
+  #seek-bar::-webkit-slider-runnable-track {
     height: 4px;
+    border-radius: 2px;
     background: linear-gradient(
       to right,
       var(--accent) 0%,
@@ -275,9 +306,17 @@
       var(--border) var(--pct, 0%),
       var(--border) 100%
     );
+  }
+  #seek-bar::-moz-range-track {
+    height: 4px;
     border-radius: 2px;
-    outline: none;
-    cursor: pointer;
+    background: linear-gradient(
+      to right,
+      var(--accent) 0%,
+      var(--accent) var(--pct, 0%),
+      var(--border) var(--pct, 0%),
+      var(--border) 100%
+    );
   }
   #seek-bar::-webkit-slider-thumb {
     -webkit-appearance: none;
@@ -360,7 +399,10 @@
     background: var(--surface);
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
+  #quick-nav::-webkit-scrollbar { display: none; }
 
   .qnav-btn {
     background: var(--surface2);
@@ -372,6 +414,7 @@
     cursor: pointer;
     transition: background 0.15s, color 0.15s, border-color 0.15s;
     white-space: nowrap;
+    flex-shrink: 0;
   }
   .qnav-btn:hover  { background: var(--border); color: var(--text); }
   .qnav-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -416,6 +459,9 @@
     padding: 14px 20px;
     gap: 12px;
     flex-direction: column;
+    max-height: 50vh;
+    max-height: 50dvh;
+    overflow-y: auto;
   }
   #settings-panel.open { display: flex; }
 
@@ -460,6 +506,7 @@
     white-space: nowrap;
     transition: background 0.15s;
   }
+  #input-gist-id { max-width: 280px; }
   .settings-btn:hover    { background: var(--border); }
   .settings-btn.primary  { background: var(--accent); border-color: var(--accent); color: #fff; }
   .settings-btn.primary:hover { background: var(--accent2); border-color: var(--accent2); }
@@ -481,6 +528,143 @@
       var(--border) var(--pct, 0%),
       var(--border) 100%
     );
+  }
+
+  /* ── Safe areas (notches, home indicator) ── */
+  header, #quick-nav, #settings-panel {
+    padding-left:  max(20px, env(safe-area-inset-left));
+    padding-right: max(20px, env(safe-area-inset-right));
+  }
+  #player-bar {
+    padding-left:   max(24px, env(safe-area-inset-left));
+    padding-right:  max(24px, env(safe-area-inset-right));
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+
+  /* ── Tablets / phones ── */
+  @media (max-width: 1000px) {
+    header {
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      padding-top: 10px;
+      padding-bottom: 10px;
+      padding-left:  max(14px, env(safe-area-inset-left));
+      padding-right: max(14px, env(safe-area-inset-right));
+    }
+    header h1 { font-size: 1rem; flex: 1 1 100%; white-space: normal; }
+    .stats { flex: 1 1 100%; gap: 4px 16px; }
+    .search-wrap { margin-left: 0; width: 100%; gap: 8px; }
+    #search { flex: 1; min-width: 0; width: auto; }
+    #search, select, .settings-input { font-size: 16px; }   /* stops iOS focus-zoom */
+    #search, select { padding-top: 12px; padding-bottom: 12px; }
+    #search { padding-left: 16px; padding-right: 16px; }
+    select { padding-left: 12px; padding-right: 8px; }
+    #btn-sync { width: 46px; height: 46px; }
+    #btn-sync svg { width: 20px; height: 20px; }
+    .stats { font-size: 0.8rem; }
+    .stat[data-state] { padding: 6px 8px; margin: -6px -8px; }
+
+    #quick-nav {
+      padding: 8px max(14px, env(safe-area-inset-right)) 8px max(14px, env(safe-area-inset-left));
+      -webkit-overflow-scrolling: touch;
+    }
+    #quick-nav { gap: 8px; }
+    .qnav-btn { padding: 11px 18px; font-size: 0.92rem; border-radius: 18px; }
+
+    #settings-panel { padding: 12px max(14px, env(safe-area-inset-right)) 12px max(14px, env(safe-area-inset-left)); }
+    .settings-row { gap: 8px; }
+    .settings-label { width: 100%; }
+    .settings-label:empty { display: none; }
+    .settings-input, #input-gist-id { flex: 1 1 100%; min-width: 0; max-width: none; }
+    .settings-btn { padding: 13px 14px; font-size: 0.95rem; flex: 1; }
+    .settings-input { padding: 12px 12px; }
+
+    .track-item {
+      gap: 10px;
+      padding: 15px max(14px, env(safe-area-inset-right)) 15px max(14px, env(safe-area-inset-left));
+    }
+    .track-num { width: 30px; font-size: 0.8rem; }
+    .status-icon { width: 26px; height: 26px; font-size: 12px; }
+    .track-title { font-size: 0.98rem; }
+    .track-dur { font-size: 0.82rem; }
+    .track-title {
+      white-space: normal;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      line-height: 1.3;
+    }
+    .track-meta { font-size: 0.75rem; }
+
+    /* Player: title on top, seek row, then centered transport buttons */
+    #player-bar {
+      height: auto;
+      gap: 4px;
+      padding-top: 10px;
+      padding-left:  max(14px, env(safe-area-inset-left));
+      padding-right: max(14px, env(safe-area-inset-right));
+      padding-bottom: max(10px, env(safe-area-inset-bottom));
+    }
+    .player-controls { flex-direction: column; align-items: stretch; gap: 2px; }
+    .seek-row { order: 1; gap: 10px; }
+    .transport {
+      order: 2;
+      width: 100%;
+      max-width: 340px;
+      margin: 0 auto;
+      justify-content: space-between;
+      gap: 0;
+    }
+    .volume { display: none; }   /* phones use hardware volume keys */
+
+    .ctrl-btn { padding: 12px; border-radius: 10px; }
+    .ctrl-btn svg { width: 30px; height: 30px; }
+    .btn-play { width: 66px; height: 66px; padding: 0; border-radius: 50%; }
+    .btn-play svg { width: 34px; height: 34px; }
+    .transport { max-width: 380px; }
+    .time-label { font-size: 0.85rem; min-width: 56px; }
+    .now-playing-title { font-size: 0.92rem; }
+    #time-total { text-align: right; }
+
+    #seek-bar { height: 44px; }
+    #seek-bar::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; }
+    #seek-bar::-moz-range-track { height: 6px; border-radius: 3px; }
+    #seek-bar::-webkit-slider-thumb { width: 26px; height: 26px; margin-top: -10px; }
+    #seek-bar::-moz-range-thumb     { width: 26px; height: 26px; }
+  }
+
+  /* ── Very narrow phones ── */
+  @media (max-width: 380px) {
+    .stats { font-size: 0.7rem; gap: 4px 8px; }
+    .time-label { min-width: 50px; font-size: 0.78rem; }
+    .ctrl-btn { padding: 10px; }
+    .ctrl-btn svg { width: 28px; height: 28px; }
+    .track-num { display: none; }
+    #search { padding-left: 12px; padding-right: 8px; }
+    select { width: 104px; }
+  }
+
+  /* ── Short screens (phone landscape): compact, one-row header and player ── */
+  @media (max-height: 480px) {
+    header { flex-wrap: nowrap; padding-top: 6px; padding-bottom: 6px; gap: 12px; }
+    header h1 { flex: 0 0 auto; white-space: nowrap; font-size: 0.95rem; }
+    .stats { display: none; }
+    .search-wrap { flex: 1; width: auto; }
+    #search, select { padding-top: 8px; padding-bottom: 8px; }
+    #btn-sync { width: 40px; height: 40px; }
+    #quick-nav { padding-top: 5px; padding-bottom: 5px; }
+    .qnav-btn { padding: 7px 16px; }
+    .track-item { padding-top: 10px; padding-bottom: 10px; }
+    #player-bar { height: auto; padding-top: 6px; padding-bottom: max(6px, env(safe-area-inset-bottom)); gap: 0; }
+    .now-playing-title { font-size: 0.82rem; }
+    .player-controls { flex-direction: row; align-items: center; gap: 12px; }
+    .transport { order: 0; width: auto; max-width: none; margin: 0; gap: 4px; }
+    .seek-row { order: 1; flex: 1; }
+    .ctrl-btn { padding: 8px; }
+    .ctrl-btn svg { width: 26px; height: 26px; }
+    .btn-play { width: 48px; height: 48px; padding: 0; }
+    .btn-play svg { width: 28px; height: 28px; }
+    #seek-bar { height: 36px; }
   }
 </style>
 </head>
@@ -516,7 +700,7 @@
   <div class="settings-row">
     <span class="settings-label">GitHub token</span>
     <input class="settings-input" id="input-token" type="password" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" autocomplete="off" spellcheck="false">
-    <input class="settings-input" id="input-gist-id" type="text" placeholder="Gist ID (auto-filled on first sync)" autocomplete="off" spellcheck="false" style="max-width:280px">
+    <input class="settings-input" id="input-gist-id" type="text" placeholder="Gist ID (auto-filled on first sync)" autocomplete="off" spellcheck="false">
     <button class="settings-btn primary" id="btn-sync-now">Sync now</button>
     <button class="settings-btn" id="btn-clear-gist">Forget token</button>
   </div>
@@ -546,33 +730,39 @@
 <div id="player-bar">
   <div class="now-playing-title" id="now-playing-title">Nothing playing — select a track above</div>
   <div class="player-controls">
-    <button class="ctrl-btn" id="btn-prev" title="Previous" disabled>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
-    </button>
-    <button class="ctrl-btn" id="btn-back" title="Back 30s" disabled>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/><text x="8.5" y="15.5" font-size="5" font-weight="bold" fill="currentColor">30</text></svg>
-    </button>
-    <button class="ctrl-btn btn-play" id="btn-play" title="Play/Pause" disabled>
-      <svg id="icon-play" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-      <svg id="icon-pause" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
-    </button>
-    <button class="ctrl-btn" id="btn-fwd" title="Forward 30s" disabled>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 5V1l5 5-5 5V7c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6h2c0 4.42-3.58 8-8 8s-8-3.58-8-8 3.58-8 8-8z"/><text x="8.5" y="15.5" font-size="5" font-weight="bold" fill="currentColor">30</text></svg>
-    </button>
-    <button class="ctrl-btn" id="btn-next" title="Next" disabled>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zm2-8.14L11.03 12 8 14.14V9.86zM16 6h2v12h-2z"/></svg>
-    </button>
-
-    <span class="time-label" id="time-current">0:00:00</span>
-    <div class="seek-wrap">
-      <input type="range" id="seek-bar" min="0" max="1000" value="0" step="1">
+    <div class="transport">
+      <button class="ctrl-btn" id="btn-prev" title="Previous" aria-label="Previous" disabled>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+      </button>
+      <button class="ctrl-btn" id="btn-back" title="Back 30s" aria-label="Back 30 seconds" disabled>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/><text x="8.5" y="15.5" font-size="5" font-weight="bold" fill="currentColor">30</text></svg>
+      </button>
+      <button class="ctrl-btn btn-play" id="btn-play" title="Play/Pause" aria-label="Play/Pause" disabled>
+        <svg id="icon-play" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+        <svg id="icon-pause" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+      </button>
+      <button class="ctrl-btn" id="btn-fwd" title="Forward 30s" aria-label="Forward 30 seconds" disabled>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 5V1l5 5-5 5V7c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6h2c0 4.42-3.58 8-8 8s-8-3.58-8-8 3.58-8 8-8z"/><text x="8.5" y="15.5" font-size="5" font-weight="bold" fill="currentColor">30</text></svg>
+      </button>
+      <button class="ctrl-btn" id="btn-next" title="Next" aria-label="Next" disabled>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zm2-8.14L11.03 12 8 14.14V9.86zM16 6h2v12h-2z"/></svg>
+      </button>
     </div>
-    <span class="time-label" id="time-total">0:00:00</span>
 
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="var(--text-muted)" style="flex-shrink:0">
-      <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/>
-    </svg>
-    <input type="range" id="vol-bar" min="0" max="100" value="80" step="1" title="Volume">
+    <div class="seek-row">
+      <span class="time-label" id="time-current">0:00:00</span>
+      <div class="seek-wrap">
+        <input type="range" id="seek-bar" min="0" max="1000" value="0" step="1" aria-label="Seek">
+      </div>
+      <span class="time-label" id="time-total">0:00:00</span>
+    </div>
+
+    <div class="volume">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="var(--text-muted)" style="flex-shrink:0">
+        <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/>
+      </svg>
+      <input type="range" id="vol-bar" min="0" max="100" value="80" step="1" title="Volume" aria-label="Volume">
+    </div>
   </div>
 </div>
 
@@ -944,7 +1134,11 @@ btnBack.addEventListener('click', () => { audio.currentTime = Math.max(0, audio.
 btnFwd.addEventListener('click',  () => { audio.currentTime = Math.min(audio.duration || Infinity, audio.currentTime + 30); });
 
 // Seek
-seekBar.addEventListener('mousedown', () => { isSeeking = true; });
+seekBar.addEventListener('pointerdown', () => { isSeeking = true; });
+// A tap that doesn't change the value never fires 'change' – make sure we un-stick.
+const endSeekSoon = () => setTimeout(() => { isSeeking = false; }, 150);
+seekBar.addEventListener('pointerup', endSeekSoon);
+seekBar.addEventListener('pointercancel', endSeekSoon);
 seekBar.addEventListener('input', () => {
   const dur = audio.duration;
   if (!isNaN(dur) && dur > 0) {
@@ -1056,10 +1250,16 @@ function updateQnavActive() {
   }
   if (topNum === null) return;
 
+  const nav = document.getElementById('quick-nav');
   qnavBtns.forEach(btn => {
     const min = parseInt(btn.dataset.min, 10);
     const max = parseInt(btn.dataset.max, 10);
-    btn.classList.toggle('active', topNum >= min && topNum <= max);
+    const on  = topNum >= min && topNum <= max;
+    const wasOn = btn.classList.contains('active');
+    btn.classList.toggle('active', on);
+    if (on && !wasOn && nav.scrollWidth > nav.clientWidth) {
+      nav.scrollTo({ left: btn.offsetLeft - (nav.clientWidth - btn.offsetWidth) / 2, behavior: 'smooth' });
+    }
   });
 }
 
